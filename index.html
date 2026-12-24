@@ -131,11 +131,50 @@ const u32s=a=>{const o=new Uint8Array(a.length*4),dv=new DataView(o.buffer);for(
 function lb(arr,x,n){let lo=0,hi=n;while(lo<hi){const m=(lo+hi)>>1;if(arr[m]<x)lo=m+1;else hi=m}return lo}
 function ub(arr,x,n){let lo=0,hi=n;while(lo<hi){const m=(lo+hi)>>1;if(arr[m]<=x)lo=m+1;else hi=m}return lo}
 
+const MP3_BR1=[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320],MP3_BR2=[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160];
+const MP3_SR={3:[44100,48000,32000],2:[22050,24000,16000],0:[11025,12000,8000]};
+const ADTS_SR=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350];
+
+function skipId3(buf){
+  let p=0;
+  while(p+10<=buf.length&&buf[p]===0x49&&buf[p+1]===0x44&&buf[p+2]===0x33){
+    const sz=((buf[p+6]&0x7F)<<21)|((buf[p+7]&0x7F)<<14)|((buf[p+8]&0x7F)<<7)|(buf[p+9]&0x7F);
+    p+=10+sz+(buf[p+5]&0x10?10:0);
+  }
+  return p;
+}
+function adtsFrameLen(b,i){
+  if(i+7>b.length||b[i]!==0xFF||(b[i+1]&0xF6)!==0xF0)return 0;
+  const hdr=(b[i+1]&1)?7:9,si=(b[i+2]>>2)&0x0F;
+  const flen=((b[i+3]&3)<<11)|(b[i+4]<<3)|((b[i+5]&0xE0)>>5);
+  return si<13&&flen>=hdr?flen:0;
+}
+function mp3FrameLen(b,i){
+  if(i+4>b.length||b[i]!==0xFF||(b[i+1]&0xE0)!==0xE0)return 0;
+  const ver=(b[i+1]>>3)&3,lay=(b[i+1]>>1)&3,bi=b[i+2]>>4,si=(b[i+2]>>2)&3,pad=(b[i+2]>>1)&1;
+  if(ver===1||lay!==1||bi===0||bi===15||si===3)return 0;
+  return Math.floor((ver===3?144000:72000)*(ver===3?MP3_BR1:MP3_BR2)[bi]/MP3_SR[ver][si])+pad;
+}
+
 async function sniff(file){
   const dv=new DataView(await file.slice(0,12).arrayBuffer());
   if(dv.byteLength>=12&&tag4(dv,4)==='ftyp')return 'mp4';
   if(dv.byteLength>=12&&tag4(dv,0)==='RIFF'&&tag4(dv,8)==='WAVE')return 'wav';
-  if(dv.byteLength>=3&&(tag4(dv,0).slice(0,3)==='ID3'||(dv.getUint8(0)===0xFF&&(dv.getUint8(1)&0xE0)===0xE0)))return 'mp3';
+  let p=0;
+  while(p+10<=file.size){
+    const h=new Uint8Array(await file.slice(p,p+10).arrayBuffer());
+    if(h.length<10||h[0]!==0x49||h[1]!==0x44||h[2]!==0x33)break;
+    const sz=((h[6]&0x7F)<<21)|((h[7]&0x7F)<<14)|((h[8]&0x7F)<<7)|(h[9]&0x7F);
+    p+=10+sz+(h[5]&0x10?10:0);
+  }
+  const probe=new Uint8Array(await file.slice(p,p+16384).arrayBuffer());
+  const lim=Math.min(probe.length,4096);
+  for(let i=0;i<lim;i++){
+    const al=adtsFrameLen(probe,i);
+    if(al&&(p+i+al===file.size||(i+al+7<=probe.length&&adtsFrameLen(probe,i+al))))return 'aac';
+    const ml=mp3FrameLen(probe,i);
+    if(ml&&(p+i+ml===file.size||(i+ml+4<=probe.length&&mp3FrameLen(probe,i+ml))))return 'mp3';
+  }
   return null;
 }
 
@@ -260,18 +299,14 @@ function mp4Cut(file,M,starts){
 
 /* ---------- MP3 ---------- */
 async function mp3Cut(file,starts){
-  const buf=new Uint8Array(await file.arrayBuffer());let p=0;
-  if(buf[0]===0x49&&buf[1]===0x44&&buf[2]===0x33)p=10+((buf[6]<<21)|(buf[7]<<14)|(buf[8]<<7)|buf[9]);
-  const BR1=[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320],BR2=[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160];
-  const SR={3:[44100,48000,32000],2:[22050,24000,16000],0:[11025,12000,8000]};
+  const buf=new Uint8Array(await file.arrayBuffer());let p=skipId3(buf);
   const offs=[];let sr=0,spf=1152;
   while(p+4<=buf.length){
-    if(buf[p]!==0xFF||(buf[p+1]&0xE0)!==0xE0){p++;continue}
-    const ver=(buf[p+1]>>3)&3,lay=(buf[p+1]>>1)&3,bi=buf[p+2]>>4,si=(buf[p+2]>>2)&3,pad=(buf[p+2]>>1)&1;
-    if(ver===1||lay!==1||bi===0||bi===15||si===3){p++;continue}
-    const rate=SR[ver][si],br=(ver===3?BR1:BR2)[bi],len=Math.floor((ver===3?144000:72000)*br/rate)+pad;
+    const len=mp3FrameLen(buf,p);
+    if(!len){p++;continue}
     if(p+len>buf.length)break;
-    sr=rate;spf=ver===3?1152:576;offs.push(p);p+=len;
+    const ver=(buf[p+1]>>3)&3,si=(buf[p+2]>>2)&3;
+    sr=MP3_SR[ver][si];spf=ver===3?1152:576;offs.push(p);p+=len;
   }
   offs.push(p);
   if(offs.length>2){const q=offs[0];let x='';for(let i=q;i<q+60&&i<buf.length;i++)x+=String.fromCharCode(buf[i]);if(/Xing|Info/.test(x))offs.shift()}
@@ -279,6 +314,39 @@ async function mp3Cut(file,starts){
   const fr=starts.map((s,i)=>i?Math.min(n,Math.round(s*sr/spf)):0);fr.push(n);
   const out=[];
   for(let i=0;i<starts.length;i++)if(fr[i+1]>fr[i])out.push({blob:new Blob([buf.slice(offs[fr[i]],offs[fr[i+1]])],{type:'audio/mpeg'}),dur:(fr[i+1]-fr[i])*spf/sr});
+  return out;
+}
+
+/* ---------- AAC (ADTS) ---------- */
+function aacParse(buf){
+  let p=skipId3(buf),synced=false;
+  const offs=[],ends=[],times=[];let t=0;
+  while(p+7<=buf.length){
+    const flen=adtsFrameLen(buf,p);
+    if(!flen||p+flen>buf.length){
+      if(synced&&flen&&p+flen>buf.length)break;
+      synced=false;p++;continue;
+    }
+    if(!synced&&p+flen<buf.length&&!adtsFrameLen(buf,p+flen)){p++;continue}
+    synced=true;
+    const si=(buf[p+2]>>2)&0x0F,rdb=(buf[p+6]&3)+1;
+    offs.push(p);ends.push(p+flen);times.push(t);
+    t+=1024*rdb/ADTS_SR[si];
+    p+=flen;
+  }
+  return{offs,ends,times,dur:t};
+}
+async function aacCut(file,starts){
+  const buf=new Uint8Array(await file.arrayBuffer());
+  const {offs,ends,times,dur}=aacParse(buf);
+  const n=offs.length;if(!n)throw new Error('فریم AAC پیدا نشد');
+  const fr=starts.map((s,i)=>i?Math.min(n,lb(times,s,n)):0);fr.push(n);
+  const out=[];
+  for(let i=0;i<starts.length;i++){
+    if(fr[i+1]<=fr[i])continue;
+    const a=fr[i],b=fr[i+1],t1=b<n?times[b]:dur;
+    out.push({blob:new Blob([buf.slice(offs[a],ends[b-1])],{type:'audio/aac'}),dur:t1-times[a]});
+  }
   return out;
 }
 
@@ -305,6 +373,7 @@ async function wavCut(file,starts){
 async function losslessCut(file,kind,starts){
   if(kind==='mp4')return mp4Cut(file,await mp4Load(file),starts);
   if(kind==='mp3')return mp3Cut(file,starts);
+  if(kind==='aac')return aacCut(file,starts);
   return wavCut(file,starts);
 }
 /*END*/
@@ -331,8 +400,12 @@ function load(f){
   isVideo=f.type.startsWith('video')||/\.(mp4|mkv|webm|mov)$/i.test(f.name);
   el=document.createElement(isVideo?'video':'audio');
   el.controls=true;el.preload='metadata';el.src=url;el.playsInline=true;
-  el.onloadedmetadata=async()=>{
+  el.addEventListener('loadedmetadata',async()=>{
     dur=el.duration;kind=await sniff(f).catch(()=>null);
+    if((!isFinite(dur)||dur<=0)&&kind==='aac'){
+      const p=aacParse(new Uint8Array(await f.arrayBuffer()));
+      if(p.dur>0)dur=p.dur;
+    }
     $('#fname').textContent=f.name;
     $('#sDur').textContent=T(dur);$('#sSize').textContent=S(f.size);
     $('#sType').textContent=f.type||f.name.split('.').pop();
@@ -342,14 +415,14 @@ function load(f){
     ['info','setup'].forEach(i=>$('#'+i).classList.remove('hide'));
     $('#out').classList.add('hide');
     fillFormats();plan();
-  };
+  },{once:true});
   el.onerror=()=>alert('مرورگر نتوانست این فایل را بخواند. فرمت دیگری امتحان کنید.');
 }
 
 function fillFormats(){
   const cands=[];
-  if(kind)cands.push({ext:file.name.split('.').pop().toLowerCase(),label:'همان فرمت اصلی (سریع و بدون افت کیفیت)',mime:'lossless'});
-  const add=(ext,label,mimes)=>{const m=mimes.find(x=>MediaRecorder.isTypeSupported(x));if(m)cands.push({ext,label,mime:m})};
+  if(kind)cands.push({ext:file.name.includes('.')?file.name.split('.').pop().toLowerCase():kind,label:'همان فرمت اصلی (سریع و بدون افت کیفیت)',mime:'lossless'});
+  const add=(ext,label,mimes)=>{const m=typeof MediaRecorder!=='undefined'&&mimes.find(x=>MediaRecorder.isTypeSupported(x));if(m)cands.push({ext,label,mime:m})};
   if(isVideo){
     add('webm','WebM (ویدیو)',['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']);
     add('mp4','MP4 (ویدیو)',['video/mp4;codecs=avc1,mp4a.40.2','video/mp4']);
@@ -395,7 +468,10 @@ function wavBlob(buf,a,b){
 }
 
 /* --- ضبط با MediaRecorder --- */
-function seek(t){return new Promise(r=>{el.onseeked=()=>r();el.currentTime=t})}
+function seek(t){
+  if(Math.abs(el.currentTime-t)<0.01)return Promise.resolve();
+  return new Promise(r=>{el.addEventListener('seeked',()=>r(),{once:true});el.currentTime=t});
+}
 async function recordSeg(a,b,mime,wantVideo,onTick){
   ctx=ctx||new AudioContext();await ctx.resume();
   if(!srcNode)srcNode=ctx.createMediaElementSource(el);
