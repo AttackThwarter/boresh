@@ -17,6 +17,7 @@
 - **برش فوری و بدون افت کیفیت (Lossless):** بدون نیاز به انکود مجدد برای فرمت‌های:
   - **MP4 / M4A / MOV** (تجزیه مستقیم ساختار باکس‌های ISO BMFF و برش روی نزدیک‌ترین Keyframe)
   - **MP3** (برش دقیق روی مرز فریم‌های MPEG با رد کردن هدر ID3 و Xing/Info)
+  - **AAC (ADTS)** (برش دقیق روی مرز فریم‌های ADTS با رد کردن تگ‌های ID3)
   - **WAV** (برش مستقیم نمونه‌های PCM با تولید هدر استاندارد ۴۴ بایتی)
 - **پشتیبانی از فرمت‌های دیگر:** امکان خروجی **WAV** (با `Web Audio API`) و فرمت‌های **WebM / MP4 / OGG / M4A** (با `MediaRecorder API`).
 - **دو روش تقسیم:**
@@ -50,6 +51,7 @@ git clone https://github.com/AttackThwarter/boresh.git
 | :--- | :--- | :--- | :--- |
 | **MP4 / M4A / MOV** | موتور داخلی ISO BMFF (`ftyp` / `moov` / `mdat`) | فوری | ندارد |
 | **MP3** | موتور داخلی فریم‌یاب MPEG | فوری | ندارد |
+| **AAC (ADTS)** | موتور داخلی فریم‌یاب ADTS | فوری | ندارد |
 | **WAV** | برش مستقیم RIFF/WAVE PCM | فوری | ندارد |
 | **سایر فرمت‌ها** | `Web Audio API` (برای WAV) یا `MediaRecorder` | متغیر / هم‌زمان با پخش | بسته به کدک خروجی |
 
@@ -61,7 +63,7 @@ git clone https://github.com/AttackThwarter/boresh.git
 
 **Boresh** (Persian for *"Cut"*) is a zero-dependency, single-file, RTL Persian web application for splitting video and audio files directly in the browser with 100% privacy.
 
-- **Instant Lossless Splitting** implemented in pure JavaScript for **MP4 / M4A / MOV** (ISO BMFF parser), **MP3** (MPEG frame slicer), and **WAV** (RIFF PCM slicer).
+- **Instant Lossless Splitting** implemented in pure JavaScript for **MP4 / M4A / MOV** (ISO BMFF parser), **MP3** (MPEG frame slicer), **AAC (ADTS)** (ADTS frame slicer), and **WAV** (RIFF PCM slicer).
 - **Fallback Export** via `AudioContext` (WAV) and `MediaRecorder` (WebM, MP4, OGG, M4A).
 - **Split by Part Count** (2–200) or **Segment Duration** (seconds), with a visual timeline preview and batch download.
 - **Offline Ready:** Just open [`index.html`](index.html) in any modern browser.
