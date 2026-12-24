@@ -35,8 +35,13 @@ input[type=file]{display:none}
 .fname{direction:ltr;unicode-bidi:isolate;text-align:right;overflow-wrap:anywhere;font-size:15px;color:var(--saffron)}
 .row{display:flex;flex-wrap:wrap;gap:14px;align-items:end}
 label{display:block;font-size:13px;color:var(--mute);margin-bottom:6px}
-select,input[type=number]{font-family:inherit;font-size:16px;background:#0c1331;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-width:150px}
+select,input[type=number],input[type=text]{font-family:inherit;font-size:16px;background:#0c1331;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-width:150px}
 select:focus,input:focus,button:focus-visible{outline:2px solid var(--turq);outline-offset:2px}
+.name-cell{display:inline-flex;align-items:center;gap:4px;direction:ltr;max-width:100%}
+.name-in{font-size:13px;padding:6px 10px;border-radius:9px;min-width:120px;width:190px;max-width:44vw;direction:ltr}
+.ext-tag{color:var(--mute);font-size:12px;direction:ltr;white-space:nowrap}
+.av-tools{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line);align-items:center}
+.btn.turq{background:linear-gradient(135deg,var(--turq),#23a393);color:#042420}
 .seg{display:flex;background:#0c1331;border:1px solid var(--line);border-radius:12px;padding:4px}
 .seg button{border:0;background:none;color:var(--mute);font-family:inherit;font-size:15px;padding:8px 16px;border-radius:9px;cursor:pointer}
 .seg button.on{background:var(--panel);color:var(--text);box-shadow:inset 0 0 0 1px var(--saffron)}
@@ -88,6 +93,15 @@ video,audio{width:100%;border-radius:14px;background:#000;max-height:320px}
       <div class="stat" id="resBox"><i>ابعاد تصویر</i><b id="sRes" class="ltr">-</b></div>
     </div>
     <div style="margin-top:14px"><div id="player"></div></div>
+    <div class="av-tools" id="avTools">
+      <button class="btn sm turq hide" id="btnExtractAudio">جداسازی صدا از ویدیو (آنی)</button>
+      <button class="btn sm ghost hide" id="btnExtractVideo">حذف صدا از ویدیو (آنی)</button>
+      <button class="btn sm ghost hide" id="btnMuxAudio">جایگزینی / افزودن صدا روی ویدیو (آنی)</button>
+      <button class="btn sm turq hide" id="btnMuxVideo">افزودن این صدا روی ویدیو (آنی)</button>
+      <input type="file" id="muxAudioIn" accept="audio/*,video/mp4,.m4a,.aac,.mp3,.wav,.ogg,.mp4">
+      <input type="file" id="muxVideoIn" accept="video/mp4,video/quicktime,.mp4,.mov">
+      <span class="note" id="avMsg"></span>
+    </div>
   </section>
 
   <section id="setup" class="card hide">
@@ -102,7 +116,7 @@ video,audio{width:100%;border-radius:14px;background:#000;max-height:320px}
     <div class="strip" id="strip"></div>
     <div class="strip-cap"><span id="capA"></span><span id="capB"></span></div>
     <div class="tbl" style="margin-top:12px">
-      <table><thead><tr><th>بخش</th><th>از</th><th>تا</th><th>مدت</th><th>حجم تقریبی</th></tr></thead><tbody id="plan"></tbody></table>
+      <table><thead><tr><th>بخش</th><th>نام فایل</th><th>از</th><th>تا</th><th>مدت</th><th>حجم تقریبی</th></tr></thead><tbody id="plan"></tbody></table>
     </div>
     <p class="note" id="fmtNote" style="margin-top:10px"></p>
     <div class="row" style="margin-top:16px"><button class="btn" id="go">برش بزن</button></div>
@@ -110,8 +124,8 @@ video,audio{width:100%;border-radius:14px;background:#000;max-height:320px}
   </section>
 
   <section id="out" class="card hide">
-    <h2>نتیجهٔ برش</h2>
-    <div class="tbl"><table><thead><tr><th>بخش</th><th>مدت</th><th>حجم نهایی</th><th>فرمت</th><th></th></tr></thead><tbody id="res"></tbody></table></div>
+    <h2 id="outTitle">نتیجهٔ برش</h2>
+    <div class="tbl"><table><thead><tr><th>بخش</th><th>نام فایل</th><th>مدت</th><th>حجم نهایی</th><th>فرمت</th><th></th></tr></thead><tbody id="res"></tbody></table></div>
     <div class="row" style="margin-top:16px"><button class="btn ghost" id="dlAll">دانلود همه</button></div>
   </section>
 </div>
@@ -201,9 +215,10 @@ async function mp4Load(file){
     if(!stbl)continue;
     const mdhd=findBox(dv,mdia,'mdhd'),hdlr=findBox(dv,mdia,'hdlr'),S={};
     for(const b of kids(dv,stbl))S[b.type]=b;
+    const htype=tag4(dv,hdlr.body+8);
     const t={tkhd:raw(findBox(dv,trak,'tkhd')),mdhd:raw(mdhd),hdlr:raw(hdlr),stsd:raw(S.stsd),
-      minfOther:kids(dv,minf).filter(x=>x.type!=='stbl').map(raw),
-      ts:dv.getUint32(mdhd.body+4+(dv.getUint8(mdhd.body)===1?16:8)),video:tag4(dv,hdlr.body+8)==='vide'};
+      minfOther:kids(dv,minf).filter(x=>x.type!=='stbl').map(raw),file,
+      ts:dv.getUint32(mdhd.body+4+(dv.getUint8(mdhd.body)===1?16:8)),video:htype==='vide',audio:htype==='soun'};
     const sz=S.stsz.body,n=dv.getUint32(sz+8),fixed=dv.getUint32(sz+4);
     t.n=n;t.size=new Uint32Array(n);
     for(let i=0;i<n;i++)t.size[i]=fixed||dv.getUint32(sz+12+i*4);
@@ -239,22 +254,22 @@ async function mp4Load(file){
 const setDur=(raw,off0,off1,v)=>{const dv=new DataView(raw.buffer,raw.byteOffset,raw.byteLength);
   if(raw[8]===1){dv.setUint32(off1,Math.floor(v/4294967296));dv.setUint32(off1+4,v>>>0)}else dv.setUint32(off0,v>>>0)};
 
-function mp4Part(file,M,idx0,idx1){
-  const infos=[],all=[];
+function mp4Part(file,M,idx0,idx1,mimeType){
+  const infos=[],all=[],files=new Set();
   M.tracks.forEach((t,k)=>{
     const a=idx0[k],b=idx1[k];if(b<=a)return;
-    const ch=[];
+    const ch=[],srcFile=t.file||file;files.add(srcFile);
     for(let c=0;c<t.cf.length;c++){const f=t.cf[c],e=f+t.cc[c],s=Math.max(f,a),x=Math.min(e,b);
-      if(s<x){const o={k,s,n:x-s,src:t.off[s],len:t.off[x-1]+t.size[x-1]-t.off[s]};ch.push(o);all.push(o)}}
+      if(s<x){const o={k,s,n:x-s,src:t.off[s],len:t.off[x-1]+t.size[x-1]-t.off[s],file:srcFile,tm:t.dts[s]/t.ts};ch.push(o);all.push(o)}}
     infos.push({t,a,b,ch});
   });
-  all.sort((x,y)=>x.src-y.src);
+  if(files.size>1)all.sort((x,y)=>x.tm-y.tm);else all.sort((x,y)=>x.src-y.src);
   let rel=0;for(const c of all){c.rel=rel;rel+=c.len}
   if(rel>4e9)throw new Error('هر بخش باید کمتر از ۴ گیگابایت باشد؛ تعداد بخش‌ها را بیشتر کنید');
   const build=base=>{
     let movDur=0;
-    const traks=infos.map(({t,a,b,ch})=>{
-      const sz=[0,0,b-a],tt=[],cs=[],ss=[];let ct=[];
+    const traks=infos.map(({t,a,b,ch},ti)=>{
+      const sz=[0,0,b-a],tt=[],ss=[];let ct=[];
       for(let i=a;i<b;i++){sz.push(t.size[i]);
         if(tt.length&&tt[tt.length-1][1]===t.dur[i])tt[tt.length-1][0]++;else tt.push([1,t.dur[i]]);
         if(t.cts){const L=ct.length;if(L&&ct[L-1][1]===t.cts[i])ct[L-1][0]++;else ct.push([1,t.cts[i]])}
@@ -267,34 +282,166 @@ function mp4Part(file,M,idx0,idx1){
       stbl.push(mk('stsz',u32s(sz)),mk('stsc',u32s([0,sc.length/3,...sc])),mk('stco',u32s([0,ch.length,...ch.map(c=>base+c.rel)])));
       const d=t.dts[b]-t.dts[a],tkhd=new Uint8Array(t.tkhd),mdhd=new Uint8Array(t.mdhd);
       const mvd=Math.round(d/t.ts*M.mvTs);movDur=Math.max(movDur,mvd);
+      const tdv=new DataView(tkhd.buffer,tkhd.byteOffset,tkhd.byteLength);
+      tdv.setUint32(tkhd[8]===1?28:20,ti+1);
       setDur(tkhd,28,36,mvd);setDur(mdhd,24,32,d);
       return mk('trak',tkhd,mk('mdia',mdhd,t.hdlr,mk('minf',...t.minfOther,mk('stbl',...stbl))));
     });
     const mvhd=new Uint8Array(M.mvhdRaw);setDur(mvhd,24,32,movDur);
+    new DataView(mvhd.buffer,mvhd.byteOffset,mvhd.byteLength).setUint32(mvhd.length-4,infos.length+1);
     return mk('moov',mvhd,...traks);
   };
   const m0=build(0),hdr=8,base=M.ftyp.length+m0.length+hdr,moov=build(base);
   const mh=new Uint8Array(8);new DataView(mh.buffer).setUint32(0,rel+8);mh.set([109,100,97,116],4);
-  const parts=[M.ftyp,moov,mh,...all.map(c=>file.slice(c.src,c.src+c.len))];
+  const parts=[M.ftyp,moov,mh,...all.map(c=>c.file.slice(c.src,c.src+c.len))];
   const dur=Math.max(...infos.map(({t,a,b})=>(t.dts[b]-t.dts[a])/t.ts));
-  return{blob:new Blob(parts),dur};
+  return{blob:new Blob(parts,{type:mimeType||'video/mp4'}),dur};
 }
 
-function mp4Cut(file,M,starts){
-  const ref=M.tracks.find(t=>t.video)||M.tracks[0],B=[0];
+function mp4Cut(file,M,starts,filter){
+  let tracks=M.tracks;
+  if(filter==='audio')tracks=tracks.filter(t=>t.audio);
+  else if(filter==='video')tracks=tracks.filter(t=>t.video);
+  if(!tracks.length)throw new Error(filter==='audio'?'این فایل ترک صوتی ندارد':'این فایل ترک ویدیویی ندارد');
+  const M2={...M,tracks};
+  const ref=tracks.find(t=>t.video)||tracks[0],B=[0];
   for(let i=1;i<starts.length;i++){
     let j=ub(ref.dts,starts[i]*ref.ts,ref.n)-1;
     while(j>0&&ref.sync&&!ref.sync[j])j--;
     B.push(Math.max(0,j)<ref.n?ref.dts[Math.max(0,j)]/ref.ts:Infinity);
   }
   B.push(Infinity);
-  const out=[];
+  const out=[],mime=filter==='audio'?'audio/mp4':'video/mp4';
   for(let i=0;i<starts.length;i++){
     if(!(B[i+1]>B[i]))continue;
-    const f=b=>M.tracks.map(t=>b===Infinity?t.n:lb(t.dts,Math.round(b*t.ts),t.n));
-    out.push(mp4Part(file,M,f(B[i]),f(B[i+1])));
+    const f=b=>tracks.map(t=>b===Infinity?t.n:lb(t.dts,Math.round(b*t.ts),t.n));
+    out.push(mp4Part(file,M2,f(B[i]),f(B[i+1]),mime));
   }
   return out;
+}
+
+function mp4Extract(file,M,which){
+  const tracks=M.tracks.filter(t=>which==='audio'?t.audio:t.video);
+  if(!tracks.length)throw new Error(which==='audio'?'این ویدیو ترک صوتی ندارد':'این فایل ترک ویدیویی ندارد');
+  return mp4Part(file,{...M,tracks},tracks.map(()=>0),tracks.map(t=>t.n),which==='audio'?'audio/mp4':'video/mp4');
+}
+
+const strBytes=s=>Uint8Array.from(s,c=>c.charCodeAt(0));
+function buildAacTrack(rawFrames,sr,ch,asc,spf=1024){
+  const n=rawFrames.length;
+  if(!n)throw new Error('فریم AAC برای ساخت ترک وجود ندارد');
+  if(!asc||!asc.length){
+    const si=Math.max(0,ADTS_SR.indexOf(sr));
+    asc=new Uint8Array([(2<<3)|(si>>1),((si&1)<<7)|((ch&0x0F)<<3)]);
+  }
+  const esds=mk('esds',new Uint8Array([0,0,0,0,
+    0x03,23+asc.length,0x00,0x01,0x00,
+    0x04,15+asc.length,0x40,0x15,0x00,0x00,0x00,0x00,0x02,0xEE,0x00,0x00,0x01,0xF4,0x00,
+    0x05,asc.length,...asc,
+    0x06,0x01,0x02]));
+  const mp4aBody=new Uint8Array(28);const mdv=new DataView(mp4aBody.buffer);
+  mdv.setUint16(6,1);mdv.setUint16(16,ch);mdv.setUint16(18,16);mdv.setUint32(24,(sr<<16)>>>0);
+  const stsd=mk('stsd',u32s([0,1]),mk('mp4a',mp4aBody,esds));
+  const tkhd=mk('tkhd',new Uint8Array([0,0,0,3, 0,0,0,0, 0,0,0,0, 0,0,0,1, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 1,0,0,0,
+    0,1,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,1,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 64,0,0,0, 0,0,0,0, 0,0,0,0]));
+  const mdhd=mk('mdhd',new Uint8Array([0,0,0,0, 0,0,0,0, 0,0,0,0, (sr>>>24)&255,(sr>>>16)&255,(sr>>>8)&255,sr&255, 0,0,0,0, 0x55,0xC4,0,0]));
+  const hdlr=mk('hdlr',new Uint8Array(8),strBytes('soun'),new Uint8Array(12),strBytes('SoundHandler\0'));
+  const smhd=mk('smhd',new Uint8Array(8));
+  const dinf=mk('dinf',mk('dref',u32s([0,1]),mk('url ',u32s([1]))));
+  const size=new Uint32Array(n),dur=new Uint32Array(n),dts=new Float64Array(n+1),off=new Float64Array(n);
+  let pos=0,acc=0;
+  for(let i=0;i<n;i++){size[i]=rawFrames[i].length;off[i]=pos;pos+=size[i];dur[i]=spf;dts[i]=acc;acc+=spf}
+  dts[n]=acc;
+  const cf=[],cc=[];for(let i=0;i<n;i+=20){cf.push(i);cc.push(Math.min(20,n-i))}
+  return{tkhd,mdhd,hdlr,stsd,minfOther:[smhd,dinf],file:new Blob(rawFrames),ts:sr,video:false,audio:true,n,size,dur,dts,sync:null,cts:null,cttsVer:0,off,cf,cc};
+}
+
+function buildM4aFromAac(rawFrames,sr,ch,asc){
+  const t=buildAacTrack(rawFrames,sr,ch,asc);
+  const ftyp=mk('ftyp',strBytes('M4A '),u32s([0]),strBytes('M4A isommp42'));
+  const mvhd=mk('mvhd',new Uint8Array([0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,3,232, 0,0,0,0, 0,1,0,0, 1,0,0,0, 0,0,0,0, 0,0,0,0,
+    0,1,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,1,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 64,0,0,0,
+    0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,2]));
+  return mp4Part(t.file,{ftyp,mvhdRaw:mvhd,mvTs:1000,tracks:[t]},[0],[t.n],'audio/mp4');
+}
+
+function adtsToMp4Track(buf){
+  const {offs,ends}=aacParse(buf);
+  if(!offs.length)throw new Error('فریم AAC پیدا نشد');
+  const p0=offs[0],prof=((buf[p0+2]>>6)&3)+1,si=(buf[p0+2]>>2)&0x0F,ch=((buf[p0+2]&1)<<2)|((buf[p0+3]>>6)&3);
+  const sr=ADTS_SR[si]||44100;
+  const asc=new Uint8Array([(prof<<3)|(si>>1),((si&1)<<7)|((ch&0x0F)<<3)]);
+  const frames=[];
+  for(let i=0;i<offs.length;i++){
+    const o=offs[i],hdr=(buf[o+1]&1)?7:9;
+    frames.push(buf.subarray(o+hdr,ends[i]));
+  }
+  return buildAacTrack(frames,sr,ch||2,asc);
+}
+
+function mp4MuxAV(videoFile,videoM,audioTrack,trimToVideo=true){
+  const vTracks=videoM.tracks.filter(t=>t.video);
+  if(!vTracks.length)throw new Error('فایل ویدیویی ترک تصویر ندارد');
+  const vDur=Math.max(...vTracks.map(t=>t.dts[t.n]/t.ts));
+  const aEnd=trimToVideo?Math.min(audioTrack.n,lb(audioTrack.dts,Math.round(vDur*audioTrack.ts),audioTrack.n)||audioTrack.n):audioTrack.n;
+  const tracks=[...vTracks,audioTrack];
+  return mp4Part(videoFile,{...videoM,tracks},tracks.map(()=>0),[...vTracks.map(t=>t.n),aEnd],'video/mp4');
+}
+
+function buildAdtsFromAac(rawFrames,sr,ch){
+  const si=Math.max(0,ADTS_SR.indexOf(sr));
+  const parts=[];
+  for(const f of rawFrames){
+    const flen=7+f.length,h=new Uint8Array(7);
+    h[0]=0xFF;h[1]=0xF1;
+    h[2]=(1<<6)|(si<<2)|((ch>>2)&1);
+    h[3]=((ch&3)<<6)|((flen>>11)&3);
+    h[4]=(flen>>3)&0xFF;
+    h[5]=((flen&7)<<5)|0x1F;
+    h[6]=0xFC;
+    parts.push(h,f);
+  }
+  return new Blob(parts,{type:'audio/aac'});
+}
+
+/* ---------- OGG Opus Muxer ---------- */
+const OGG_CRC=(()=>{const t=new Uint32Array(256);for(let i=0;i<256;i++){let r=i<<24;for(let j=0;j<8;j++)r=(r&0x80000000)?((r<<1)^0x04C11DB7):(r<<1);t[i]=r>>>0}return t})();
+function oggPage(type,granule,serial,seq,packets){
+  const segs=[];let bodyLen=0;
+  for(const pkt of packets){
+    bodyLen+=pkt.length;
+    let rem=pkt.length;while(rem>=255){segs.push(255);rem-=255}segs.push(rem);
+  }
+  const page=new Uint8Array(27+segs.length+bodyLen),dv=new DataView(page.buffer);
+  page.set([79,103,103,83,0,type],0);
+  const lo=granule>>>0,hi=Math.floor(granule/4294967296)>>>0;
+  dv.setUint32(6,lo,true);dv.setUint32(10,hi,true);
+  dv.setUint32(14,serial>>>0,true);dv.setUint32(18,seq>>>0,true);dv.setUint32(22,0,true);
+  page[26]=segs.length;page.set(segs,27);
+  let p=27+segs.length;for(const pkt of packets){page.set(pkt,p);p+=pkt.length}
+  let crc=0;for(let i=0;i<page.length;i++)crc=((crc<<8)^OGG_CRC[((crc>>>24)^page[i])&0xFF])>>>0;
+  dv.setUint32(22,crc,true);
+  return page;
+}
+function buildOggOpus(packets,sr,ch){
+  const serial=0x424F5245,pages=[];let seq=0;
+  const head=new Uint8Array(19),hdv=new DataView(head.buffer);
+  head.set(strBytes('OpusHead'),0);head[8]=1;head[9]=ch;hdv.setUint16(10,312,true);hdv.setUint32(12,sr,true);
+  pages.push(oggPage(2,0,serial,seq++,[head]));
+  const tags=new Uint8Array(16+6),tdv=new DataView(tags.buffer);
+  tags.set(strBytes('OpusTags'),0);tdv.setUint32(8,6,true);tags.set(strBytes('Boresh'),12);tdv.setUint32(18,0,true);
+  pages.push(oggPage(0,0,serial,seq++,[tags]));
+  let gran=0,batch=[],segCount=0;
+  for(let i=0;i<packets.length;i++){
+    const pkt=packets[i],s=Math.floor(pkt.data.length/255)+1;
+    if(batch.length&&(segCount+s>255||batch.length>=25)){
+      pages.push(oggPage(0,gran,serial,seq++,batch));batch=[];segCount=0;
+    }
+    gran+=Math.round((pkt.durUs||20000)*48000/1e6);
+    batch.push(pkt.data);segCount+=s;
+  }
+  if(batch.length)pages.push(oggPage(4,gran,serial,seq++,batch));
+  return new Blob(pages,{type:'audio/ogg'});
 }
 
 /* ---------- MP3 ---------- */
@@ -370,8 +517,8 @@ async function wavCut(file,starts){
   return out;
 }
 
-async function losslessCut(file,kind,starts){
-  if(kind==='mp4')return mp4Cut(file,await mp4Load(file),starts);
+async function losslessCut(file,kind,starts,filter){
+  if(kind==='mp4')return mp4Cut(file,await mp4Load(file),starts,filter);
   if(kind==='mp3')return mp3Cut(file,starts);
   if(kind==='aac')return aacCut(file,starts);
   return wavCut(file,starts);
@@ -382,10 +529,23 @@ const $=s=>document.querySelector(s);
 const COLORS=['#f4b942','#2cc4b0','#ef6f8b','#8fa8ff','#b6e36b','#f08a4b','#c79bff'];
 const fa=s=>String(s).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]).replace(/\./g,'٫');
 const pad=n=>String(n).padStart(2,'0');
+const escAttr=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const cleanBase=(s,fb)=>String(s||'').replace(/[\\/:*?"<>|]+/g,'_').trim()||fb;
 function T(s){s=Math.max(0,s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=Math.floor(s%60);return fa((h?h+':':'')+pad(m)+':'+pad(x));}
 function S(b){const u=['بایت','کیلوبایت','مگابایت','گیگابایت'];let i=0;while(b>=1024&&i<3){b/=1024;i++}return fa((i?b.toFixed(2):Math.round(b)))+' '+u[i];}
 
-let kind=null,file,url,el,isVideo,dur,parts=[],mode='count',ctx,srcNode,pcm,results=[];
+let kind=null,mp4Meta=null,file,url,el,isVideo,dur,parts=[],partNames=[],mode='count',ctx,srcNode,pcm,results=[];
+let wc={aac:false,opus:false,checked:false};
+const fileBase=()=>file?file.name.replace(/\.[^.]+$/,''):'output';
+const partBase=i=>cleanBase(partNames[i],`${fileBase()}_part${i+1}`);
+
+async function probeWC(){
+  if(wc.checked)return wc;wc.checked=true;
+  if(typeof AudioEncoder==='undefined'||typeof AudioData==='undefined')return wc;
+  try{wc.aac=!!(await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:128000})).supported}catch{}
+  try{wc.opus=!!(await AudioEncoder.isConfigSupported({codec:'opus',sampleRate:48000,numberOfChannels:2,bitrate:96000})).supported}catch{}
+  return wc;
+}
 
 const drop=$('#drop'),input=$('#file');
 ['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
@@ -396,22 +556,25 @@ input.addEventListener('change',()=>input.files[0]&&load(input.files[0]));
 function load(f){
   if(!/^(video|audio)\//.test(f.type)&&!/\.(mp4|mkv|webm|mov|mp3|wav|ogg|m4a|aac|flac)$/i.test(f.name)){alert('این فایل ویدیو یا صوت نیست.');return}
   if(url)URL.revokeObjectURL(url);
-  file=f;url=URL.createObjectURL(f);pcm=null;srcNode=null;ctx&&ctx.close();ctx=null;results=[];
+  file=f;url=URL.createObjectURL(f);pcm=null;srcNode=null;ctx&&ctx.close();ctx=null;results=[];partNames=[];mp4Meta=null;
   isVideo=f.type.startsWith('video')||/\.(mp4|mkv|webm|mov)$/i.test(f.name);
   el=document.createElement(isVideo?'video':'audio');
   el.controls=true;el.preload='metadata';el.src=url;el.playsInline=true;
   el.addEventListener('loadedmetadata',async()=>{
     dur=el.duration;kind=await sniff(f).catch(()=>null);
+    if(kind==='mp4')mp4Meta=await mp4Load(f).catch(()=>null);
     if((!isFinite(dur)||dur<=0)&&kind==='aac'){
       const p=aacParse(new Uint8Array(await f.arrayBuffer()));
       if(p.dur>0)dur=p.dur;
     }
+    await probeWC();
     $('#fname').textContent=f.name;
     $('#sDur').textContent=T(dur);$('#sSize').textContent=S(f.size);
     $('#sType').textContent=f.type||f.name.split('.').pop();
     $('#resBox').classList.toggle('hide',!isVideo);
     if(isVideo)$('#sRes').textContent=el.videoWidth+'×'+el.videoHeight;
     $('#player').replaceChildren(el);
+    updateAvTools();
     ['info','setup'].forEach(i=>$('#'+i).classList.remove('hide'));
     $('#out').classList.add('hide');
     fillFormats();plan();
@@ -419,17 +582,38 @@ function load(f){
   el.onerror=()=>alert('مرورگر نتوانست این فایل را بخواند. فرمت دیگری امتحان کنید.');
 }
 
+function updateAvTools(){
+  const hasAudio=mp4Meta?mp4Meta.tracks.some(t=>t.audio):true;
+  const hasVideo=mp4Meta?mp4Meta.tracks.some(t=>t.video):isVideo;
+  $('#btnExtractAudio').classList.toggle('hide',!(isVideo&&hasAudio));
+  $('#btnExtractVideo').classList.toggle('hide',!(isVideo&&mp4Meta&&hasVideo&&hasAudio));
+  $('#btnMuxAudio').classList.toggle('hide',!(isVideo&&mp4Meta&&hasVideo));
+  $('#btnMuxVideo').classList.toggle('hide',isVideo);
+  $('#avMsg').textContent='';
+}
+
 function fillFormats(){
   const cands=[];
-  if(kind)cands.push({ext:file.name.includes('.')?file.name.split('.').pop().toLowerCase():kind,label:'همان فرمت اصلی (سریع و بدون افت کیفیت)',mime:'lossless'});
+  const origExt=file.name.includes('.')?file.name.split('.').pop().toLowerCase():(kind||'mp4');
+  if(kind)cands.push({ext:origExt,label:'همان فرمت اصلی (فوری و بدون افت کیفیت)',mime:'lossless'});
+  if(kind==='mp4'&&isVideo&&mp4Meta){
+    if(mp4Meta.tracks.some(t=>t.audio))cands.push({ext:'m4a',label:'فقط صدا — M4A (فوری و بدون افت کیفیت)',mime:'lossless-audio'});
+    if(mp4Meta.tracks.some(t=>t.video)&&mp4Meta.tracks.some(t=>t.audio))cands.push({ext:'mp4',label:'فقط ویدیو بدون صدا — MP4 (فوری و بدون افت کیفیت)',mime:'lossless-video'});
+  }
+  if(wc.aac){
+    cands.push({ext:'m4a',label:'M4A / AAC (صدا — تبدیل سریع آفلاین)',mime:'wc-m4a'});
+    cands.push({ext:'aac',label:'AAC (صدا — تبدیل سریع آفلاین)',mime:'wc-aac'});
+  }
+  if(wc.opus)cands.push({ext:'ogg',label:'OGG Opus (صدا — تبدیل سریع آفلاین)',mime:'wc-ogg'});
+  if(dur*48000*8<1e9)cands.push({ext:'wav',label:'WAV (صدا — سریع و بدون افت کیفیت)',mime:'wav'});
   const add=(ext,label,mimes)=>{const m=typeof MediaRecorder!=='undefined'&&mimes.find(x=>MediaRecorder.isTypeSupported(x));if(m)cands.push({ext,label,mime:m})};
   if(isVideo){
-    add('webm','WebM (ویدیو)',['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']);
-    add('mp4','MP4 (ویدیو)',['video/mp4;codecs=avc1,mp4a.40.2','video/mp4']);
+    add('webm','WebM (ویدیو — هم‌زمان با پخش)',['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']);
+    add('mp4','MP4 (ویدیو — هم‌زمان با پخش)',['video/mp4;codecs=avc1,mp4a.40.2','video/mp4']);
   }
-  add('webm','WebM (فقط صدا)',['audio/webm;codecs=opus']);
-  if(!isVideo){add('ogg','OGG (صدا)',['audio/ogg;codecs=opus']);add('m4a','M4A (صدا)',['audio/mp4'])}
-  if(dur*48000*8<1e9)cands.push({ext:'wav',label:'WAV (فقط صدا، بدون افت کیفیت)',mime:'wav'});
+  if(!wc.opus)add('webm','WebM (فقط صدا — هم‌زمان با پخش)',['audio/webm;codecs=opus']);
+  if(!isVideo&&!wc.opus)add('ogg','OGG (صدا — هم‌زمان با پخش)',['audio/ogg;codecs=opus']);
+  if(!isVideo&&!wc.aac)add('m4a','M4A (صدا — هم‌زمان با پخش)',['audio/mp4']);
   window.fmts=cands;
   $('#fmt').innerHTML=cands.map((c,i)=>`<option value="${i}">${c.label}</option>`).join('');
   $('#fmt').dataset.audioOnly='';
@@ -440,22 +624,25 @@ function plan(){
   let v=parseFloat($('#val').value)||2;
   if(mode==='count'){v=Math.min(Math.max(2,Math.round(v)),200);const L=dur/v;parts=[...Array(v)].map((_,i)=>[i*L,(i+1)*L])}
   else{v=Math.max(1,v);parts=[];for(let t=0;t<dur-0.05;t+=v)parts.push([t,Math.min(t+v,dur)])}
+  const f=curFmt();
   $('#strip').innerHTML=parts.map((p,i)=>`<div style="flex:${p[1]-p[0]};background:${COLORS[i%7]}">${parts.length<=24?fa(i+1):''}</div>`).join('');
   $('#capA').textContent='0:00';$('#capB').textContent=T(dur).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
-  $('#plan').innerHTML=parts.map((p,i)=>`<tr><td class="n"><span class="dot" style="background:${COLORS[i%7]}"></span>${fa(i+1)}</td><td>${T(p[0])}</td><td>${T(p[1])}</td><td>${T(p[1]-p[0])}</td><td>${S(file.size*(p[1]-p[0])/dur)}</td></tr>`).join('');
-  const f=curFmt();
-  $('#fmtNote').textContent=f.mime==='lossless'?(kind==='mp4'&&isVideo?'برش فوری و بدون انکود مجدد؛ شروع هر بخش روی نزدیک‌ترین کی‌فریم قبلی می‌افتد، پس زمان‌ها ممکن است چند ثانیه جابه‌جا شوند.':'برش فوری و بدون انکود مجدد و بدون افت کیفیت.'):f.mime==='wav'?'WAV سریع ساخته می‌شود ولی حجمش بیشتر است.':'برش به‌صورت پخش‌شدن واقعی انجام می‌شود، پس زمان کار تقریباً برابر مدت کل فایل است. حجم نهایی با تخمین بالا فرق می‌کند.';
+  $('#plan').innerHTML=parts.map((p,i)=>`<tr><td class="n"><span class="dot" style="background:${COLORS[i%7]}"></span>${fa(i+1)}</td><td><span class="name-cell"><input type="text" class="name-in" data-i="${i}" value="${escAttr(partBase(i))}"><span class="ext-tag">.${f.ext}</span></span></td><td>${T(p[0])}</td><td>${T(p[1])}</td><td>${T(p[1]-p[0])}</td><td>${S(file.size*(p[1]-p[0])/dur)}</td></tr>`).join('');
+  $('#fmtNote').textContent=f.mime.startsWith('lossless')?(kind==='mp4'&&isVideo&&f.mime!=='lossless-audio'?'برش فوری و بدون انکود مجدد؛ شروع هر بخش روی نزدیک‌ترین کی‌فریم قبلی می‌افتد، پس زمان‌ها ممکن است چند ثانیه جابه‌جا شوند.':'برش فوری و بدون انکود مجدد و بدون افت کیفیت.'):f.mime.startsWith('wc-')?'تبدیل و برش سریع به‌صورت آفلاین (بدون نیاز به پخش شدن فایل) انجام می‌شود.':f.mime==='wav'?'WAV سریع و آفلاین ساخته می‌شود ولی حجمش بیشتر است.':'برش به‌صورت پخش‌شدن واقعی انجام می‌شود، پس زمان کار تقریباً برابر مدت کل فایل است. حجم نهایی با تخمین بالا فرق می‌کند.';
 }
 $('#val').addEventListener('input',plan);$('#fmt').addEventListener('change',plan);
+$('#plan').addEventListener('input',e=>{const inp=e.target.closest('.name-in');if(inp)partNames[+inp.dataset.i]=inp.value});
 $('#mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;
   document.querySelectorAll('#mode button').forEach(x=>x.classList.toggle('on',x===b));
   $('#valLabel').textContent=mode==='count'?'تعداد بخش‌ها':'مدت هر بخش (ثانیه)';$('#val').value=mode==='count'?3:60;$('#val').min=mode==='count'?2:1;plan()});
 
-/* --- WAV --- */
-async function getPCM(){
-  if(pcm)return pcm;
+/* --- WAV و کدک آفلاین WebCodecs --- */
+async function getPCM(srcFile=file){
+  if(srcFile===file&&pcm)return pcm;
   ctx=ctx||new AudioContext();
-  pcm=await ctx.decodeAudioData(await file.arrayBuffer());return pcm;
+  const decoded=await ctx.decodeAudioData(await srcFile.arrayBuffer());
+  if(srcFile===file)pcm=decoded;
+  return decoded;
 }
 function wavBlob(buf,a,b){
   const sr=buf.sampleRate,ch=buf.numberOfChannels,s0=Math.floor(a*sr),s1=Math.min(buf.length,Math.floor(b*sr)),n=s1-s0;
@@ -465,6 +652,54 @@ function wavBlob(buf,a,b){
   const d=[...Array(ch)].map((_,c)=>buf.getChannelData(c));let o=44;
   for(let i=s0;i<s1;i++)for(let c=0;c<ch;c++){const x=Math.max(-1,Math.min(1,d[c][i]));out.setInt16(o,x<0?x*32768:x*32767,true);o+=2}
   return new Blob([out],{type:'audio/wav'});
+}
+async function sliceBuf(buf,a,b,targetSr,maxCh=2){
+  const sr0=buf.sampleRate,ch=Math.min(maxCh,buf.numberOfChannels);
+  const s0=Math.max(0,Math.floor(a*sr0)),s1=Math.min(buf.length,Math.floor(b*sr0)),n=Math.max(1,s1-s0);
+  if(!targetSr||targetSr===sr0)return{sr:sr0,ch,len:n,data:[...Array(ch)].map((_,c)=>buf.getChannelData(c).subarray(s0,s0+n))};
+  const outLen=Math.max(1,Math.ceil(n*targetSr/sr0));
+  const octx=new OfflineAudioContext(ch,outLen,targetSr);
+  const tmp=octx.createBuffer(ch,n,sr0);
+  for(let c=0;c<ch;c++)tmp.copyToChannel(buf.getChannelData(c).subarray(s0,s0+n),c);
+  const src=octx.createBufferSource();src.buffer=tmp;src.connect(octx.destination);src.start(0);
+  const ren=await octx.startRendering();
+  return{sr:targetSr,ch,len:ren.length,data:[...Array(ch)].map((_,c)=>ren.getChannelData(c))};
+}
+async function encodeAudioChunks(buf,a,b,codecKind,onTick){
+  const isOpus=codecKind==='wc-ogg';
+  const targetSr=isOpus?48000:([48000,44100,32000,24000,22050,16000].includes(buf.sampleRate)?buf.sampleRate:48000);
+  const sl=await sliceBuf(buf,a,b,targetSr,2);
+  const chunks=[];let asc=null,encErr=null;
+  const enc=new AudioEncoder({
+    output:(chunk,meta)=>{
+      if(meta&&meta.decoderConfig&&meta.decoderConfig.description&&!asc)asc=new Uint8Array(meta.decoderConfig.description);
+      const u=new Uint8Array(chunk.byteLength);chunk.copyTo(u);
+      chunks.push({data:u,durUs:chunk.duration});
+    },
+    error:e=>{encErr=e}
+  });
+  const cfg=isOpus?{codec:'opus',sampleRate:sl.sr,numberOfChannels:sl.ch,bitrate:96000}:{codec:'mp4a.40.2',sampleRate:sl.sr,numberOfChannels:sl.ch,bitrate:128000,aac:{format:'aac'}};
+  enc.configure(cfg);
+  const step=4096;
+  for(let off=0,k=0;off<sl.len;off+=step,k++){
+    if(encErr)throw encErr;
+    const len=Math.min(step,sl.len-off);
+    const planar=new Float32Array(len*sl.ch);
+    for(let c=0;c<sl.ch;c++)planar.set(sl.data[c].subarray(off,off+len),c*len);
+    const ad=new AudioData({format:'f32-planar',sampleRate:sl.sr,numberOfFrames:len,numberOfChannels:sl.ch,timestamp:Math.round(off*1e6/sl.sr),data:planar});
+    enc.encode(ad);ad.close();
+    if(onTick)onTick((off+len)/sl.len);
+    if((k&31)===31)await new Promise(r=>setTimeout(r,0));
+  }
+  await enc.flush();enc.close();
+  if(encErr)throw encErr;
+  return{chunks,sr:sl.sr,ch:sl.ch,asc};
+}
+async function encodeOffline(buf,a,b,codecKind,onTick){
+  const {chunks,sr,ch,asc}=await encodeAudioChunks(buf,a,b,codecKind,onTick);
+  if(codecKind==='wc-m4a')return buildM4aFromAac(chunks.map(c=>c.data),sr,ch,asc).blob;
+  if(codecKind==='wc-aac')return buildAdtsFromAac(chunks.map(c=>c.data),sr,ch);
+  return buildOggOpus(chunks,sr,ch);
 }
 
 /* --- ضبط با MediaRecorder --- */
@@ -489,27 +724,108 @@ async function recordSeg(a,b,mime,wantVideo,onTick){
   return new Blob(chunks,{type:mime.split(';')[0]});
 }
 
+function renderResults(title='نتیجهٔ برش'){
+  $('#outTitle').textContent=title;
+  $('#res').innerHTML=results.map((r,i)=>`<tr><td class="n"><span class="dot" style="background:${COLORS[i%7]}"></span>${fa(i+1)}</td><td><span class="name-cell"><input type="text" class="name-in" data-r="${i}" value="${escAttr(r.base)}"><span class="ext-tag">.${r.ext}</span></span></td><td>${T(r.dur)}</td><td>${S(r.blob.size)}</td><td><span class="ltr">${r.ext.toUpperCase()}</span></td><td><a class="btn sm dl-btn" style="text-decoration:none;display:inline-block" href="${r.url}" download="${escAttr(r.name)}">دانلود</a></td></tr>`).join('');
+  $('#dlAll').classList.toggle('hide',results.length<=1);
+  $('#out').classList.remove('hide');$('#out').scrollIntoView({behavior:'smooth'});
+}
+$('#res').addEventListener('input',e=>{
+  const inp=e.target.closest('.name-in');if(!inp)return;
+  const i=+inp.dataset.r,r=results[i];if(!r)return;
+  r.base=cleanBase(inp.value,r.fallback);
+  r.name=`${r.base}.${r.ext}`;
+  const a=inp.closest('tr').querySelector('.dl-btn');
+  if(a)a.download=r.name;
+});
+
+/* --- ابزارهای آنی جداسازی و ترکیب صدا/ویدیو --- */
+async function extractAudioInstant(){
+  $('#avMsg').textContent='در حال جداسازی صدا …';
+  try{
+    let blob,ext,d=dur;
+    if(kind==='mp4'&&mp4Meta){
+      const r=mp4Extract(file,mp4Meta,'audio');
+      blob=r.blob;d=r.dur;ext='m4a';
+    }else{
+      const buf=await getPCM();
+      if(wc.aac){blob=await encodeOffline(buf,0,buf.duration,'wc-m4a');ext='m4a'}
+      else if(wc.opus){blob=await encodeOffline(buf,0,buf.duration,'wc-ogg');ext='ogg'}
+      else{blob=wavBlob(buf,0,buf.duration);ext='wav'}
+    }
+    const b=`${fileBase()}_audio`;
+    results=[{base:b,fallback:b,name:`${b}.${ext}`,blob,dur:d,ext,url:URL.createObjectURL(blob)}];
+    $('#avMsg').textContent='صدای ویدیو با موفقیت جدا شد.';
+    renderResults('نتیجهٔ جداسازی صدا');
+  }catch(e){console.error(e);$('#avMsg').textContent='';alert('خطا در جداسازی صدا: '+(e.message||e))}
+}
+async function extractVideoInstant(){
+  $('#avMsg').textContent='در حال حذف صدا از ویدیو …';
+  try{
+    const r=mp4Extract(file,mp4Meta,'video');
+    const b=`${fileBase()}_muted`;
+    results=[{base:b,fallback:b,name:`${b}.mp4`,blob:r.blob,dur:r.dur,ext:'mp4',url:URL.createObjectURL(r.blob)}];
+    $('#avMsg').textContent='ویدیوی بدون صدا آماده شد.';
+    renderResults('نتیجهٔ حذف صدا از ویدیو');
+  }catch(e){console.error(e);$('#avMsg').textContent='';alert('خطا در حذف صدا: '+(e.message||e))}
+}
+async function muxAudioVideo(vFile,aFile){
+  $('#avMsg').textContent='در حال ترکیب صدا و ویدیو …';
+  try{
+    if(await sniff(vFile)!=='mp4')throw new Error('برای ترکیب آنی، فایل ویدیو باید فرمت MP4 یا MOV باشد.');
+    const vM=vFile===file&&mp4Meta?mp4Meta:await mp4Load(vFile);
+    const aKind=await sniff(aFile);
+    let audioTrack;
+    if(aKind==='mp4'){
+      const aM=await mp4Load(aFile);
+      audioTrack=aM.tracks.find(t=>t.audio);
+      if(!audioTrack)throw new Error('فایل صوتی انتخاب‌شده ترک صدا ندارد.');
+    }else if(aKind==='aac'){
+      audioTrack=adtsToMp4Track(new Uint8Array(await aFile.arrayBuffer()));
+    }else{
+      await probeWC();
+      if(!wc.aac)throw new Error('مرورگر شما از تبدیل سریع AAC پشتیبانی نمی‌کند؛ فایل صوتی M4A یا AAC انتخاب کنید.');
+      const buf=await getPCM(aFile);
+      const {chunks,sr,ch,asc}=await encodeAudioChunks(buf,0,buf.duration,'wc-m4a');
+      audioTrack=buildAacTrack(chunks.map(c=>c.data),sr,ch,asc);
+    }
+    const r=mp4MuxAV(vFile,vM,audioTrack,true);
+    const vb=vFile.name.replace(/\.[^.]+$/,''),b=`${vb}_merged`;
+    results=[{base:b,fallback:b,name:`${b}.mp4`,blob:r.blob,dur:r.dur,ext:'mp4',url:URL.createObjectURL(r.blob)}];
+    $('#avMsg').textContent='ترکیب صدا و ویدیو با موفقیت انجام شد.';
+    renderResults('نتیجهٔ ترکیب صدا و ویدیو');
+  }catch(e){console.error(e);$('#avMsg').textContent='';alert('خطا در ترکیب صدا و ویدیو: '+(e.message||e))}
+}
+$('#btnExtractAudio').addEventListener('click',extractAudioInstant);
+$('#btnExtractVideo').addEventListener('click',extractVideoInstant);
+$('#btnMuxAudio').addEventListener('click',()=>{$('#muxAudioIn').value='';$('#muxAudioIn').click()});
+$('#muxAudioIn').addEventListener('change',e=>e.target.files[0]&&muxAudioVideo(file,e.target.files[0]));
+$('#btnMuxVideo').addEventListener('click',()=>{$('#muxVideoIn').value='';$('#muxVideoIn').click()});
+$('#muxVideoIn').addEventListener('change',e=>e.target.files[0]&&muxAudioVideo(e.target.files[0],file));
+
 $('#go').addEventListener('click',async()=>{
-  const f=curFmt(),base=file.name.replace(/\.[^.]+$/,'');
+  const f=curFmt();
   $('#go').disabled=true;$('#prog').classList.remove('hide');results=[];$('#out').classList.add('hide');
   try{
     for(let i=0;i<parts.length;i++){
       const [a,b]=parts[i];
       $('#ptxt').textContent=`در حال ساخت بخش ${fa(i+1)} از ${fa(parts.length)} …`;
       const tick=p=>$('#pbar').style.width=((i+Math.min(1,Math.max(0,p)))/parts.length*100)+'%';
-      if(f.mime==='lossless'){
-        const r=await losslessCut(file,kind,parts.map(p=>p[0]));
-        r.forEach((x,j)=>results.push({name:`${base}_part${j+1}.${f.ext}`,blob:x.blob,dur:x.dur,ext:f.ext,url:URL.createObjectURL(x.blob)}));
+      if(f.mime.startsWith('lossless')){
+        const filter=f.mime==='lossless-audio'?'audio':f.mime==='lossless-video'?'video':null;
+        const r=await losslessCut(file,kind,parts.map(p=>p[0]),filter);
+        r.forEach((x,j)=>{const nm=partBase(j),fb=`${fileBase()}_part${j+1}`;results.push({base:nm,fallback:fb,name:`${nm}.${f.ext}`,blob:x.blob,dur:x.dur,ext:f.ext,url:URL.createObjectURL(x.blob)})});
         tick(1);break;
       }
       let blob;
       if(f.mime==='wav'){blob=wavBlob(await getPCM(),a,b);tick(1)}
+      else if(f.mime.startsWith('wc-')){blob=await encodeOffline(await getPCM(),a,b,f.mime,tick)}
       else blob=await recordSeg(a,b,f.mime,isVideo&&f.label.includes('ویدیو'),tick);
-      results.push({name:`${base}_part${i+1}.${f.ext}`,blob,dur:b-a,ext:f.ext,url:URL.createObjectURL(blob)});
+      const nm=partBase(i),fb=`${fileBase()}_part${i+1}`;
+      results.push({base:nm,fallback:fb,name:`${nm}.${f.ext}`,blob,dur:b-a,ext:f.ext,url:URL.createObjectURL(blob)});
     }
     $('#pbar').style.width='100%';$('#ptxt').textContent='تمام شد.';
-    $('#res').innerHTML=results.map((r,i)=>`<tr><td class="n"><span class="dot" style="background:${COLORS[i%7]}"></span>${fa(i+1)}</td><td>${T(r.dur)}</td><td>${S(r.blob.size)}</td><td><span class="ltr">${r.ext.toUpperCase()}</span></td><td><a class="btn sm" style="text-decoration:none;display:inline-block" href="${r.url}" download="${r.name}">دانلود</a></td></tr>`).join('');
-    $('#out').classList.remove('hide');$('#out').scrollIntoView({behavior:'smooth'});
+    renderResults('نتیجهٔ برش');
   }catch(e){console.error(e);alert('برش با خطا روبه‌رو شد: '+(e.message||e)+'\nفرمت خروجی دیگری را امتحان کنید.')}
   $('#go').disabled=false;
 });
