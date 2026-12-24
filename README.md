@@ -19,7 +19,12 @@
   - **MP3** (برش دقیق روی مرز فریم‌های MPEG با رد کردن هدر ID3 و Xing/Info)
   - **AAC (ADTS)** (برش دقیق روی مرز فریم‌های ADTS با رد کردن تگ‌های ID3)
   - **WAV** (برش مستقیم نمونه‌های PCM با تولید هدر استاندارد ۴۴ بایتی)
-- **پشتیبانی از فرمت‌های دیگر:** امکان خروجی **WAV** (با `Web Audio API`) و فرمت‌های **WebM / MP4 / OGG / M4A** (با `MediaRecorder API`).
+- **تبدیل فرمت صوتی سریع و آفلاین (بدون نیاز به پخش کامل فایل):** تبدیل سریع به **M4A (AAC)**، **AAC (ADTS)**، **OGG (Opus)** (با `WebCodecs AudioEncoder`) و **WAV** (با `Web Audio API`)، همراه با پشتیبانی جایگزین از `MediaRecorder API`.
+- **جداسازی و ترکیب آنی صدا و ویدیو:**
+  - جداسازی فوری صدای ویدیو (خروجی `.m4a` بدون انکود مجدد برای MP4/MOV)
+  - حذف فوری صدا از ویدیو (ویدیوی بی‌صدا بدون انکود مجدد)
+  - ترکیب یا جایگزینی فوری صدا روی ویدیو (MP4/MOV با صداهای M4A/AAC یا تبدیل سریع سایر فرمت‌ها)
+- **تغییر نام دلخواه هر بخش:** نام پیش‌فرض خودکار برای هر بخش همراه با امکان ویرایش مستقیم نام فایل پیش از برش و پیش از دانلود.
 - **دو روش تقسیم:**
   - بر اساس **تعداد بخش‌ها** (از ۲ تا ۲۰۰ بخش)
   - بر اساس **مدت زمان هر بخش** (به ثانیه)
@@ -53,7 +58,8 @@ git clone https://github.com/AttackThwarter/boresh.git
 | **MP3** | موتور داخلی فریم‌یاب MPEG | فوری | ندارد |
 | **AAC (ADTS)** | موتور داخلی فریم‌یاب ADTS | فوری | ندارد |
 | **WAV** | برش مستقیم RIFF/WAVE PCM | فوری | ندارد |
-| **سایر فرمت‌ها** | `Web Audio API` (برای WAV) یا `MediaRecorder` | متغیر / هم‌زمان با پخش | بسته به کدک خروجی |
+| **تبدیل صوتی (M4A / AAC / OGG / WAV)** | `WebCodecs AudioEncoder` / `Web Audio API` (آفلاین) | سریع (غیرهم‌زمان با پخش) | بسته به کدک خروجی |
+| **سایر فرمت‌های ویدیویی** | `MediaRecorder` | هم‌زمان با پخش | بسته به کدک خروجی |
 
 > **نکته درباره MP4:** در حالت برش بدون انکود مجدد، شروع هر بخش روی نزدیک‌ترین Keyframe قبلی قرار می‌گیرد تا خروجی بدون خرابی تصویر پخش شود؛ بنابراین ممکن است مرز بخش‌ها چند ثانیه جابه‌جا شود. همچنین حداکثر حجم هر بخش خروجی در MP4 برابر ۴ گیگابایت است.
 
@@ -64,7 +70,9 @@ git clone https://github.com/AttackThwarter/boresh.git
 **Boresh** (Persian for *"Cut"*) is a zero-dependency, single-file, RTL Persian web application for splitting video and audio files directly in the browser with 100% privacy.
 
 - **Instant Lossless Splitting** implemented in pure JavaScript for **MP4 / M4A / MOV** (ISO BMFF parser), **MP3** (MPEG frame slicer), **AAC (ADTS)** (ADTS frame slicer), and **WAV** (RIFF PCM slicer).
-- **Fallback Export** via `AudioContext` (WAV) and `MediaRecorder` (WebM, MP4, OGG, M4A).
+- **Fast Offline Audio Conversion** via `WebCodecs AudioEncoder` (**M4A/AAC**, **ADTS AAC**, **OGG Opus**) and `AudioContext` (**WAV**), without waiting for real-time playback, plus `MediaRecorder` fallback.
+- **Instant Audio/Video Demux & Mux:** Extract audio from video, mute video, or attach/replace audio on an MP4/MOV video instantaneously.
+- **Customizable Per-Part Filenames:** Editable filenames for every part before cutting and before downloading.
 - **Split by Part Count** (2–200) or **Segment Duration** (seconds), with a visual timeline preview and batch download.
 - **Offline Ready:** Just open [`index.html`](index.html) in any modern browser.
 
